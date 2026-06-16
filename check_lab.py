@@ -2,7 +2,9 @@ import json
 import os
 
 def validate_lab():
-    print("🔍 Đang kiểm tra định dạng bài nộp...")
+    import sys
+    sys.stdout.reconfigure(encoding='utf-8')
+    print("Đang kiểm tra định dạng bài nộp...")
 
     required_files = [
         "reports/summary.json",
