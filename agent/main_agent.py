@@ -1,40 +1,54 @@
 import asyncio
 from typing import List, Dict
 
+# Import từ RAG Core độc lập
+from agent.rag_core.generation import generate_with_citation
+
 class MainAgent:
     """
-    Đây là Agent mẫu sử dụng kiến trúc RAG đơn giản.
-    Sinh viên nên thay thế phần này bằng Agent thực tế đã phát triển ở các buổi trước.
+    Agent RAG về Luật Phòng chống ma túy 2021 (Được tách từ Day 08).
     """
     def __init__(self):
-        self.name = "SupportAgent-v1"
+        self.name = "DrugLaw-RAG-v1"
 
     async def query(self, question: str) -> Dict:
         """
-        Mô phỏng quy trình RAG:
-        1. Retrieval: Tìm kiếm context liên quan.
-        2. Generation: Gọi LLM để sinh câu trả lời.
+        Quy trình RAG thực tế:
+        1. Gọi hàm generate_with_citation (Đồng bộ - Synchronous).
+        2. Bóc tách retrieved_ids để nộp cho bộ chấm điểm.
         """
-        # Giả lập độ trễ mạng/LLM
-        await asyncio.sleep(0.5) 
+        # Hàm generate_with_citation hiện là đồng bộ, ta có thể gói nó bằng asyncio.to_thread nếu cần
+        # Nhưng ở đây để đơn giản ta cứ gọi trực tiếp
         
-        # Giả lập dữ liệu trả về
+        # Chạy RAG trong luồng riêng để không chặn event loop
+        result = await asyncio.to_thread(generate_with_citation, question)
+        
+        answer = result.get("answer", "")
+        sources = result.get("sources", [])
+        
+        # Bóc tách retrieved_ids từ metadata của sources
+        # Mỗi chunk metadata chứa {"source": "tên_file.md", "type": "legal", ...}
+        retrieved_ids = []
+        contexts = []
+        for chunk in sources:
+            source_file = chunk.get("metadata", {}).get("source", "")
+            if source_file and source_file not in retrieved_ids:
+                retrieved_ids.append(source_file)
+            contexts.append(chunk.get("content", ""))
+
         return {
-            "answer": f"Dựa trên tài liệu hệ thống, tôi xin trả lời câu hỏi '{question}' như sau: [Câu trả lời mẫu].",
-            "contexts": [
-                "Đoạn văn bản trích dẫn 1 dùng để trả lời...",
-                "Đoạn văn bản trích dẫn 2 dùng để trả lời..."
-            ],
+            "answer": answer,
+            "retrieved_ids": retrieved_ids,
+            "contexts": contexts,
             "metadata": {
-                "model": "gpt-4o-mini",
-                "tokens_used": 150,
-                "sources": ["policy_handbook.pdf"]
+                "sources_used": len(sources)
             }
         }
 
 if __name__ == "__main__":
     agent = MainAgent()
     async def test():
-        resp = await agent.query("Làm thế nào để đổi mật khẩu?")
-        print(resp)
+        resp = await agent.query("Hình phạt cho tội tàng trữ ma túy là gì?")
+        print(f"Answer: {resp['answer']}")
+        print(f"Retrieved IDs: {resp['retrieved_ids']}")
     asyncio.run(test())
